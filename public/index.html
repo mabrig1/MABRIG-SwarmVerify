@@ -103,4 +103,5 @@ async function audit(){const btn=$('launch');btn.disabled=true;state.token=$('op
 function download(){if(!state.report)return;const blob=new Blob([JSON.stringify(state.report,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download='swarmverify-cloud-'+state.report.id+'.json';anchor.click();URL.revokeObjectURL(url);}
 document.querySelectorAll('[data-view]').forEach(x=>x.addEventListener('click',()=>show(x.dataset.view)));$('launch').addEventListener('click',audit);$('export-report').addEventListener('click',download);$('clear-history').addEventListener('click',()=>{if(confirm('Delete audit reports stored in this browser?')){localStorage.removeItem(storeKey);renderHistory();}});health();})();
 </script>
+<footer style="padding:16px;text-align:center"><a href="https://www.mabrigkorie.org/cybersecurity">MABRIG cybersecurity ecosystem</a></footer>
 </body></html>

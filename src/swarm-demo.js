@@ -136,22 +136,26 @@ function prompt(squad,pack) {
   ];
 }
 export async function callFreeSquad(squad,pack,model,key,fetcher=fetch) {
+  if(!FREE_MODELS.includes(model)) throw new Error('Only approved OpenRouter free models are available.');
   const abort=new AbortController();
   const timer=setTimeout(()=>abort.abort(),40000);
   const started=Date.now();
   try {
     const response=await fetcher('https://openrouter.ai/api/v1/chat/completions',{
-      method:'POST',
+      method:'POST',redirect:'error',
       headers:{
         'Authorization':'Bearer '+key,
         'Content-Type':'application/json',
         'X-Title':'MABRIG SwarmVerify'
       },
-      body:JSON.stringify({model,messages:prompt(squad,pack),temperature:0,max_tokens:2600,stream:false}),
+      body:JSON.stringify({model,messages:prompt(squad,pack),temperature:0,max_tokens:2600,stream:false,provider:{max_price:{prompt:0,completion:0},allow_fallbacks:false}}),
       signal:abort.signal
     });
     if(!response.ok) throw new Error('OpenRouter HTTP '+response.status+(response.status===429?' (free quota or rate limit)':''));
     const data=await response.json();
+    const cost=data?.usage?.cost;
+    if(cost!=null && !((typeof cost==='number'||typeof cost==='string'&&cost.trim()!=='')&&Number(cost)===0))throw Error('nonzero_or_invalid_cost');
+    if(data?.error)throw Error('invalid_provider_response');
     const choice=data?.choices?.[0];
     const modelOutput=parseProviderReply(choice?.message,choice?.finish_reason);
     const valid=validateSquadOutput(modelOutput,squad,pack);
@@ -164,7 +168,7 @@ export async function callFreeSquad(squad,pack,model,key,fetcher=fetch) {
     // Never forward provider response bodies; they may contain sensitive diagnostics.
     const raw=String(error?.message||'');
     const providerCode=/^OpenRouter HTTP (\d{3})/.exec(raw)?.[1];
-    const known=['reasoning_without_answer','empty_model_answer','model_output_too_large','truncated_model_answer','unparseable_model_answer'];
+    const known=['reasoning_without_answer','empty_model_answer','model_output_too_large','truncated_model_answer','unparseable_model_answer','nonzero_or_invalid_cost','invalid_provider_response'];
     const errorCode=providerCode?'http_'+providerCode:error?.name==='AbortError'?'timeout':known.includes(raw)?raw:'transport_or_format_error';
     const messages={
       reasoning_without_answer:'The free model spent its output on reasoning and returned no final answer.',
@@ -172,6 +176,8 @@ export async function callFreeSquad(squad,pack,model,key,fetcher=fetch) {
       truncated_model_answer:'The model stopped before completing its structured answer.',
       unparseable_model_answer:'The model returned text that did not match the supported answer formats.',
       model_output_too_large:'The model output exceeded the parsing safety limit.',
+      nonzero_or_invalid_cost:'Unexpected inference cost; free-only review stopped.',
+      invalid_provider_response:'Invalid provider response; free-only review stopped.',
       timeout:'The model request exceeded the 40-second timeout.',
       invalid_evidence_reference:'The model response did not cite valid audit evidence.'
     };
